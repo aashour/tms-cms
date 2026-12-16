@@ -1,0 +1,77 @@
+# strapi-cms defaults. Per-environment overrides: values-dev.yaml, values-uat.yaml, values-prod.yaml.
+# No secrets here: they come from OCI Vault through External Secrets (externalSecret below).
+# Release name: strapi-cms, namespace tms-<env> (Service DNS strapi-cms.tms-<env>.svc, Gravitee backend :1337).
+
+image:
+  repository: harbor.sera.gov.sa/tms/tms-cms   # CHANGE if the Harbor project differs
+  # Required: the immutable digest recorded by the pipeline (sha256:...). Never deploy by tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []        # e.g. [{ name: harbor-robot-pull }]
+
+replicaCount: 2             # SDD §4.2
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+topologySpread:
+  enabled: true
+
+terminationGracePeriodSeconds: 30
+resources:
+  requests: { cpu: 250m, memory: 512Mi }
+  limits: { cpu: "1", memory: 1Gi }
+
+service:
+  port: 1337
+
+# Admin panel (editors) on its own private OCI native ingress class, reachable only from the internal admin network
+# (SDD §6.8/§9.3, finding S6; review M3: TLS ends on the OCI load balancer with an OCI Certificates certificate, no
+# Secret in the namespace). Content consumers never use this host: they go through Gravitee, and Strapi refuses /api
+# here. Empty className or certificateOcid renders NO Ingress: the admin stays closed (fail closed).
+adminIngress:
+  host: cms-admin.example.internal    # CHANGE per environment (internal DNS only)
+  className: ""                       # CHANGE: the tms-cms private OCI native IngressClass (platform request)
+  certificateOcid: ""                 # CHANGE: OCI Certificates certificate OCID for the host (platform request)
+  annotations: {}
+
+# Non-secret configuration (ConfigMap -> env). Empty values are not rendered.
+config:
+  PUBLIC_URL: https://cms-admin.example.internal   # CHANGE: must match adminIngress.host (/api is refused on it)
+  DATABASE_HOST: ""                                # CHANGE: managed PostgreSQL host
+  DATABASE_PORT: "5432"
+  DATABASE_NAME: tms_cms
+  DATABASE_SSL: "true"                             # SDD §9.2: TLS to PostgreSQL
+  DATABASE_POOL_MAX: "10"
+  S3_ENDPOINT: ""                                  # CHANGE: MinIO endpoint; browsers load signed media URLs from it
+  S3_REGION: us-east-1
+  S3_BUCKET: tms-cms-media
+  S3_FORCE_PATH_STYLE: "true"
+
+# Secrets from OCI Vault via External Secrets Operator. Keys = env var names in the pod.
+externalSecret:
+  enabled: true
+  apiVersion: external-secrets.io/v1
+  secretStoreRef: { kind: ClusterSecretStore, name: oci-vault }   # CHANGE to SERA's store
+  refreshInterval: 1h
+  data: {}                    # env var -> OCI Vault secret name, set per environment (values-<env>.yaml)
+
+# Default-deny NetworkPolicy. Ingress: Gravitee gateway (content API) and the admin OCI load balancer subnet.
+# Egress: DNS, the tms_cms PostgreSQL and MinIO only. Each egress list is [{cidr: x/32, port: N}] or
+# [{namespace: name, port: N}]; an empty list renders no rule, so that traffic stays denied.
+networkPolicy:
+  enabled: true
+  gravitee:
+    namespace: gravitee
+    # CHANGE: gateway pod labels. Empty renders no Gravitee rule (content API closed), never the whole namespace (S12).
+    gatewayPodLabels: {}
+  # CHANGE: the admin class's OCI load balancer subnet CIDR(s), /24 or narrower; it sends to the pod IP. Empty = no admin traffic.
+  ingressFromCidrs: []
+  # Extra DNS targets, e.g. ["169.254.20.10/32"] if OKE runs NodeLocal DNSCache (QA Q9); kube-system is always allowed.
+  dnsCidrs: []
+  egress:
+    postgres: []      # managed PostgreSQL (tms_cms), 5432
+    minio: []         # MinIO (tms-cms-media), 443 or 9000
+
+# `helm test` smoke check: GET /_health through the Service.
+test:
+  image: curlimages/curl:8.11.1   # CHANGE to the Harbor proxy-cache path if the cluster has no internet

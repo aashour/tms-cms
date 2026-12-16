@@ -1,0 +1,23 @@
+# DEV (namespace tms-dev, OKE non-production)
+replicaCount: 1
+podDisruptionBudget: { enabled: false }
+topologySpread: { enabled: false }
+adminIngress:
+  host: cms-admin-dev.example.internal          # CHANGE
+  className: ""         # CHANGE: tms-cms private OCI native IngressClass; empty keeps the admin closed
+  certificateOcid: ""   # CHANGE: OCI Certificates certificate OCID for the host; empty keeps the admin closed
+networkPolicy:
+  ingressFromCidrs: []  # CHANGE: that class's load balancer subnet CIDR(s), /24 or narrower
+config:
+  TMS_ENV: dev                       # seed guard (src/seed/run.ts): a pod only seeds its own environment
+  PUBLIC_URL: https://cms-admin-dev.example.internal   # CHANGE: must match adminIngress.host
+externalSecret:
+  data:
+    APP_KEYS: tms-cms-dev-app-keys                   # comma-separated, 4 random keys
+    API_TOKEN_SALT: tms-cms-dev-api-token-salt
+    ADMIN_JWT_SECRET: tms-cms-dev-admin-jwt-secret
+    ENCRYPTION_KEY: tms-cms-dev-encryption-key
+    DATABASE_USERNAME: tms-cms-dev-db-username
+    DATABASE_PASSWORD: tms-cms-dev-db-password
+    S3_ACCESS_KEY_ID: tms-cms-dev-s3-access-key-id
+    S3_SECRET_ACCESS_KEY: tms-cms-dev-s3-secret-access-key

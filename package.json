@@ -1,0 +1,48 @@
+{
+  "name": "tms-cms",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SERA TMS headless CMS (Strapi v5)",
+  "scripts": {
+    "build": "strapi build",
+    "console": "strapi console",
+    "dev": "strapi develop",
+    "develop": "strapi develop",
+    "start": "strapi start",
+    "strapi": "strapi",
+    "upgrade": "npx @strapi/upgrade latest",
+    "upgrade:dry": "npx @strapi/upgrade latest --dry",
+    "test": "node --test src/**/*.test.ts scripts/*.test.mjs",
+    "check:seed": "node scripts/check-seed.mjs",
+    "seed": "node dist/src/seed/run.js"
+  },
+  "dependencies": {
+    "@strapi/logger": "5.62.0",
+    "@strapi/provider-upload-aws-s3": "5.62.0",
+    "@strapi/strapi": "5.62.0",
+    "@strapi/utils": "5.62.0",
+    "pg": "8.20.0",
+    "react": "^18.0.0",
+    "react-dom": "^18.0.0",
+    "react-router-dom": "^6.30.3",
+    "styled-components": "^6.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/react": "^18",
+    "@types/react-dom": "^18",
+    "typescript": "^5"
+  },
+  "engines": {
+    "node": ">=20.0.0 <=26.x.x",
+    "npm": ">=6.0.0"
+  },
+  "strapi": {
+    "uuid": "0b4d8856-a184-40ef-80cf-99af3db6331f",
+    "installId": "91a789f11122d231fa306b647151a002e47b541daa40bc78496e7fb9f9319196",
+    "telemetryDisabled": true
+  },
+  "overrides": {
+    "zod@^4": "4.6.7"
+  }
+}

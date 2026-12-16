@@ -1,0 +1,23 @@
+# PROD (namespace tms-prod, OKE production): 2 replicas, PDB, topology spread
+replicaCount: 2
+podDisruptionBudget: { enabled: true, minAvailable: 1 }
+topologySpread: { enabled: true }
+adminIngress:
+  host: cms-admin.example.internal          # CHANGE
+  className: ""         # CHANGE: tms-cms private OCI native IngressClass; empty keeps the admin closed
+  certificateOcid: ""   # CHANGE: OCI Certificates certificate OCID for the host; empty keeps the admin closed
+networkPolicy:
+  ingressFromCidrs: []  # CHANGE: that class's load balancer subnet CIDR(s), /24 or narrower
+config:
+  TMS_ENV: prod                       # seed guard (src/seed/run.ts): a pod only seeds its own environment
+  PUBLIC_URL: https://cms-admin.example.internal   # CHANGE: must match adminIngress.host
+externalSecret:
+  data:
+    APP_KEYS: tms-cms-prod-app-keys                   # comma-separated, 4 random keys
+    API_TOKEN_SALT: tms-cms-prod-api-token-salt
+    ADMIN_JWT_SECRET: tms-cms-prod-admin-jwt-secret
+    ENCRYPTION_KEY: tms-cms-prod-encryption-key
+    DATABASE_USERNAME: tms-cms-prod-db-username
+    DATABASE_PASSWORD: tms-cms-prod-db-password
+    S3_ACCESS_KEY_ID: tms-cms-prod-s3-access-key-id
+    S3_SECRET_ACCESS_KEY: tms-cms-prod-s3-secret-access-key

@@ -1,0 +1,25 @@
+node_modules/
+.next/
+bin/
+obj/
+.vs/
+.env
+*.user
+TestResults/
+
+# Strapi
+.env.*
+!.env.example
+.tmp
+.cache
+.strapi
+dist
+build
+exports
+public/uploads/*
+!public/uploads/.gitkeep
+*.log
+*.tsbuildinfo
+.strapi-updater.json
+.strapi-cloud.json
+license.txt

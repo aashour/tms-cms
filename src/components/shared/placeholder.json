@@ -1,0 +1,18 @@
+{
+  "collectionName": "components_shared_placeholders",
+  "info": {
+    "displayName": "Placeholder",
+    "description": "A {{token}} the consumer substitutes; notification-service rejects unknown tokens."
+  },
+  "options": {},
+  "attributes": {
+    "token": {
+      "type": "string",
+      "required": true,
+      "regex": "^[a-z][a-zA-Z0-9]*(\\.[a-z][a-zA-Z0-9]*)*$"
+    },
+    "description": {
+      "type": "string"
+    }
+  }
+}

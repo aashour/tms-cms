@@ -1,0 +1,52 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := .Values.networkPolicy }}
+# Default deny (SDD §9.3). Ingress: Gravitee gateway (content API), the admin OCI load balancer subnet (admin panel)
+# and this release's `helm test` pod. Egress: DNS, the tms_cms PostgreSQL and MinIO only; no internet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "strapi-cms.fullname" . }}
+  labels: {{- include "strapi-cms.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "strapi-cms.selectorLabels" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        {{- with $np.gravitee.gatewayPodLabels }}
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: {{ $np.gravitee.namespace }} }
+          podSelector:
+            matchLabels: {{- toYaml . | nindent 14 }}
+        {{- end }}
+        {{- range $np.ingressFromCidrs }}
+        {{- /* Review M2: only the admin LB subnet (/24 or narrower), never the internet or a whole VCN. */}}
+        {{- if or (eq . "0.0.0.0/0") (lt (atoi (last (splitList "/" .))) 24) }}
+        {{- fail (printf "networkPolicy.ingressFromCidrs: %s is wider than /24; use the admin LB subnet only" .) }}
+        {{- end }}
+        - ipBlock: { cidr: {{ . }} }
+        {{- end }}
+        - podSelector:
+            matchLabels: { app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: smoke-test }
+      ports:
+        - { port: 1337, protocol: TCP }
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+        {{- range $np.dnsCidrs }}
+        - ipBlock: { cidr: {{ . }} }
+        {{- end }}
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    {{- range concat $np.egress.postgres $np.egress.minio }}
+    - to:
+        {{- if .cidr }}
+        - ipBlock: { cidr: {{ .cidr }} }
+        {{- else }}
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ required "egress entry needs cidr or namespace" .namespace }} } }
+        {{- end }}
+      ports:
+        - { port: {{ required "egress entry needs port" .port }}, protocol: TCP }
+    {{- end }}
+{{- end }}

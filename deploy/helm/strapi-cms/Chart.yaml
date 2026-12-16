@@ -1,0 +1,6 @@
+apiVersion: v2
+name: strapi-cms
+description: SERA TMS Strapi v5 headless CMS (bilingual published content, SDD §4.2/§6.8). Admin panel internal-network only.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

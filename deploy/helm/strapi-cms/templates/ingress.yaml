@@ -1,0 +1,34 @@
+{{- $in := .Values.adminIngress }}
+{{- if and $in.className $in.certificateOcid }}
+# Admin panel (editors) on its own private OCI native ingress class for the internal admin network (SDD §6.8/§9.3,
+# finding S6). The class's private OCI load balancer ends TLS with an OCI Certificates certificate (review M3: no key in
+# the cluster, no Secret here) and sends HTTP to the pod, adding X-Forwarded-Proto: https. Annotations as
+# tms-platform's baseline; not verified on a cluster. Who may reach it is set on that load balancer (private subnet,
+# NSG), owned by the platform team. /api is refused on this host by Strapi (src/middlewares/admin-api-guard.ts):
+# consumers read published content only through Gravitee with a read-only token.
+# Not rendered while className or certificateOcid is empty, so the admin stays unreachable until both exist.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "strapi-cms.fullname" . }}-admin
+  labels: {{- include "strapi-cms.labels" . | nindent 4 }}
+  annotations:
+    oci-native-ingress.oraclecloud.com/certificate-ocid: {{ $in.certificateOcid | quote }}
+    oci-native-ingress.oraclecloud.com/https-listener-port: "443"
+    oci-native-ingress.oraclecloud.com/backend-tls-enabled: "false"
+    {{- with $in.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  ingressClassName: {{ $in.className }}
+  rules:
+    - host: {{ required "adminIngress.host is required" $in.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "strapi-cms.fullname" . }}
+                port: { number: {{ .Values.service.port }} }
+{{- end }}

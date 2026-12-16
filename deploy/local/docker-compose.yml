@@ -1,0 +1,116 @@
+# Local stack for tms-cms: Strapi (built from ../../Dockerfile) + Postgres + MinIO.
+# DEV ONLY: every credential in this file is a throwaway local value. Never reuse it anywhere else;
+# DEV/UAT/PROD secrets come from OCI Vault via External Secrets.
+# Run from the repo root: docker compose -f deploy/local/docker-compose.yml up --build
+# Admin: http://localhost:1337/admin   MinIO console: http://localhost:9101
+# Host ports avoid the tms-services stack (5432, 9000/9001), so both can run side by side.
+# Every port binds to 127.0.0.1 only: the credentials here are public, so nothing is exposed to the LAN.
+name: tms-cms-local
+
+x-cms-image: &cms-image
+  build:
+    context: ../..
+  image: tms-cms:local
+
+# Signed media URLs embed the S3_ENDPOINT host, so it must resolve for Strapi AND the browser:
+# browsers resolve *.localhost to loopback (host port 9100); inside the network the alias points at MinIO.
+# MinIO listens on 9100 inside too, so the host:port in the signature matches on both sides.
+x-s3-env: &s3-env
+  S3_ENDPOINT: http://minio.localhost:9100
+  S3_REGION: us-east-1
+  S3_FORCE_PATH_STYLE: "true"
+  S3_BUCKET: tms-cms-media
+  S3_ACCESS_KEY_ID: tms-cms-minio-dev              # DEV ONLY (MinIO root user)
+  S3_SECRET_ACCESS_KEY: tms-cms-minio-dev-secret   # DEV ONLY
+
+services:
+  postgres:
+    # shortcut: tag only, no digest (none recorded in the workspace and docker is blocked here); pin by digest when Harbor mirrors it.
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: tms_cms
+      POSTGRES_USER: tms_cms              # DEV ONLY
+      POSTGRES_PASSWORD: tms_cms_dev_pw   # DEV ONLY
+    ports: ["127.0.0.1:5433:5432"]
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tms_cms -d tms_cms"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    # Same image as tms-services: MinIO stopped publishing free images (2025); Chainguard build pinned by digest.
+    image: cgr.dev/chainguard/minio@sha256:25bc63a89475bc494bfbce9bbeddb0421aece3f3968d77c809db5104d07b4545
+    environment:
+      MINIO_ROOT_USER: tms-cms-minio-dev              # DEV ONLY
+      MINIO_ROOT_PASSWORD: tms-cms-minio-dev-secret   # DEV ONLY
+    command: server /data --address ":9100" --console-address ":9101"
+    ports: ["127.0.0.1:9100:9100", "127.0.0.1:9101:9101"]
+    volumes: [minio_data:/data]
+    networks:
+      default:
+        aliases: [minio.localhost]
+    # No healthcheck: the Chainguard image has no mc/curl. minio-init retries until MinIO answers.
+
+  # Creates the private bucket (idempotent). Reuses the Strapi image's @aws-sdk/client-s3: no extra image.
+  minio-init:
+    <<: *cms-image
+    depends_on: [minio]
+    restart: "no"
+    environment:
+      <<: *s3-env
+    command:
+      - node
+      - -e
+      - |
+        const { S3Client, CreateBucketCommand } = require('@aws-sdk/client-s3');
+        const env = process.env;
+        const s3 = new S3Client({
+          endpoint: env.S3_ENDPOINT, region: env.S3_REGION, forcePathStyle: true,
+          credentials: { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY },
+        });
+        (async () => {
+          for (let attempt = 1; ; attempt++) {
+            try {
+              await s3.send(new CreateBucketCommand({ Bucket: env.S3_BUCKET }));
+              return console.log('bucket created: ' + env.S3_BUCKET);
+            } catch (e) {
+              if (e.name === 'BucketAlreadyOwnedByYou') return console.log('bucket exists: ' + env.S3_BUCKET);
+              if (attempt >= 30) throw e;
+              await new Promise((r) => setTimeout(r, 2000));
+            }
+          }
+        })().catch((e) => { console.error(e); process.exit(1); });
+
+  strapi:
+    <<: *cms-image
+    depends_on:
+      postgres: { condition: service_healthy }
+      minio-init: { condition: service_completed_successfully }
+    environment:
+      <<: *s3-env
+      APP_KEYS: dev-only-app-key-1,dev-only-app-key-2   # DEV ONLY
+      API_TOKEN_SALT: dev-only-api-token-salt           # DEV ONLY
+      ADMIN_JWT_SECRET: dev-only-admin-jwt-secret       # DEV ONLY
+      ENCRYPTION_KEY: dev-only-encryption-key           # DEV ONLY
+      # Plain http locally while the image runs NODE_ENV=production: these must be off or admin login fails.
+      IS_PROXIED: "false"                               # DEV ONLY
+      ADMIN_COOKIE_SECURE: "false"                      # DEV ONLY
+      DATABASE_SSL: "false"                             # DEV ONLY
+      CORS_ORIGIN: http://localhost:1337                # DEV ONLY
+      DATABASE_HOST: postgres
+      DATABASE_PORT: "5432"
+      DATABASE_NAME: tms_cms
+      DATABASE_USERNAME: tms_cms                        # DEV ONLY
+      DATABASE_PASSWORD: tms_cms_dev_pw                 # DEV ONLY
+    ports: ["127.0.0.1:1337:1337"]
+    # Same hardening Helm will apply, so a write outside /tmp fails here first, not in DEV.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  postgres_data:
+  minio_data:

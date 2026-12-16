@@ -1,0 +1,292 @@
+{
+  "status": "draft-for-business-review",
+  "source": "tms-services Notifications.cs Templates.ByType (texts as implemented; FSD wording pending, SDD 1.2)",
+  "templates": [
+    {
+      "type": "TaskAssigned",
+      "sms": false,
+      "placeholders": [
+        "task.id"
+      ],
+      "ar": {
+        "title": "مهمة جديدة مسندة إليك",
+        "body": "أسندت إليك المهمة {{task.id}}."
+      },
+      "en": {
+        "title": "New task assigned to you",
+        "body": "Task {{task.id}} was assigned to you."
+      }
+    },
+    {
+      "type": "ExtensionRequested",
+      "sms": false,
+      "placeholders": [
+        "task.id"
+      ],
+      "ar": {
+        "title": "طلب تمديد بانتظار قرارك",
+        "body": "طُلب تمديد موعد المهمة {{task.id}}."
+      },
+      "en": {
+        "title": "Extension request awaits your decision",
+        "body": "An extension was requested for task {{task.id}}."
+      }
+    },
+    {
+      "type": "ExtensionReminder",
+      "sms": false,
+      "placeholders": [
+        "task.id"
+      ],
+      "ar": {
+        "title": "تذكير: طلب تمديد بانتظار قرارك",
+        "body": "طلب تمديد المهمة {{task.id}} ما زال بانتظار قرارك، وموعدها يقترب."
+      },
+      "en": {
+        "title": "Reminder: an extension request awaits your decision",
+        "body": "The extension request for task {{task.id}} still awaits your decision, and its due time is near."
+      }
+    },
+    {
+      "type": "ExtensionApproved",
+      "sms": false,
+      "placeholders": [
+        "task.id"
+      ],
+      "ar": {
+        "title": "اعتُمد طلب التمديد",
+        "body": "اعتُمد تمديد المهمة {{task.id}}، وحُدّث موعدها."
+      },
+      "en": {
+        "title": "Extension approved",
+        "body": "The extension of task {{task.id}} was approved and its due date updated."
+      }
+    },
+    {
+      "type": "ExtensionRejected",
+      "sms": false,
+      "placeholders": [
+        "task.id",
+        "detail"
+      ],
+      "ar": {
+        "title": "رُفض طلب التمديد",
+        "body": "رُفض تمديد المهمة {{task.id}}. السبب: {{detail}}"
+      },
+      "en": {
+        "title": "Extension rejected",
+        "body": "The extension of task {{task.id}} was rejected. Reason: {{detail}}"
+      }
+    },
+    {
+      "type": "ExtensionDecided",
+      "sms": false,
+      "placeholders": [
+        "task.id"
+      ],
+      "ar": {
+        "title": "صدر قرار طلب التمديد",
+        "body": "صدر قرار بشأن طلب تمديد المهمة {{task.id}}."
+      },
+      "en": {
+        "title": "Extension request decided",
+        "body": "The extension request for task {{task.id}} was decided."
+      }
+    },
+    {
+      "type": "BlockerRaised",
+      "sms": false,
+      "placeholders": [
+        "task.id"
+      ],
+      "ar": {
+        "title": "عائق على مهمة",
+        "body": "سُجّل عائق على المهمة {{task.id}}."
+      },
+      "en": {
+        "title": "Blocker raised",
+        "body": "A blocker was raised on task {{task.id}}."
+      }
+    },
+    {
+      "type": "BlockerEscalated",
+      "sms": true,
+      "placeholders": [
+        "task.id"
+      ],
+      "ar": {
+        "title": "تصعيد عائق على مهمة",
+        "body": "ما زالت المهمة {{task.id}} متوقفة بسبب عائق، وصُعّد الأمر إليك."
+      },
+      "en": {
+        "title": "Blocker escalated to you",
+        "body": "Task {{task.id}} is still blocked; the blocker has been escalated to you."
+      }
+    },
+    {
+      "type": "BlockerResolved",
+      "sms": false,
+      "placeholders": [
+        "task.id"
+      ],
+      "ar": {
+        "title": "زال العائق",
+        "body": "حُلّ العائق على المهمة {{task.id}}."
+      },
+      "en": {
+        "title": "Blocker resolved",
+        "body": "The blocker on task {{task.id}} was resolved."
+      }
+    },
+    {
+      "type": "DeliverableDecided",
+      "sms": false,
+      "placeholders": [
+        "task.id"
+      ],
+      "ar": {
+        "title": "صدر قرار المخرج",
+        "body": "روجع مخرج المهمة {{task.id}}."
+      },
+      "en": {
+        "title": "Deliverable reviewed",
+        "body": "The deliverable of task {{task.id}} was reviewed."
+      }
+    },
+    {
+      "type": "TaskReady",
+      "sms": false,
+      "placeholders": [
+        "task.id"
+      ],
+      "ar": {
+        "title": "مهمة جاهزة للبدء",
+        "body": "أُنجزت المهام السابقة للمهمة {{task.id}}، ويمكنك البدء بها الآن."
+      },
+      "en": {
+        "title": "Task ready to start",
+        "body": "The tasks before task {{task.id}} are done; you can start it now."
+      }
+    },
+    {
+      "type": "ReviewRequested",
+      "sms": false,
+      "placeholders": [
+        "task.id"
+      ],
+      "ar": {
+        "title": "مهمة بانتظار مراجعتك",
+        "body": "قُدّمت المهمة {{task.id}} للإغلاق، وهي بانتظار مراجعتك لمخرجها."
+      },
+      "en": {
+        "title": "Task awaits your review",
+        "body": "Task {{task.id}} was submitted for closure and awaits your review of its deliverable."
+      }
+    },
+    {
+      "type": "ReviewReminder",
+      "sms": false,
+      "placeholders": [
+        "task.id"
+      ],
+      "ar": {
+        "title": "تذكير: مهمة بانتظار مراجعتك",
+        "body": "ما زالت المهمة {{task.id}} بانتظار مراجعتك وإغلاقها."
+      },
+      "en": {
+        "title": "Reminder: a task awaits your review",
+        "body": "Task {{task.id}} still awaits your review and closure."
+      }
+    },
+    {
+      "type": "CorrespondenceUnlinked",
+      "sms": false,
+      "placeholders": [
+        "detail"
+      ],
+      "ar": {
+        "title": "معاملة لم تُربط بمهمة",
+        "body": "لم تُربط المعاملة {{detail}} الواردة من مُعاملات بأي مهمة بعد."
+      },
+      "en": {
+        "title": "Muamalat item not yet linked",
+        "body": "Muamalat item {{detail}} is still not linked to a task."
+      }
+    },
+    {
+      "type": "TaskClosed",
+      "sms": false,
+      "placeholders": [
+        "task.id"
+      ],
+      "ar": {
+        "title": "أُغلقت المهمة",
+        "body": "أُغلقت المهمة {{task.id}}."
+      },
+      "en": {
+        "title": "Task closed",
+        "body": "Task {{task.id}} was closed."
+      }
+    },
+    {
+      "type": "SlaAtRisk",
+      "sms": false,
+      "placeholders": [
+        "task.id"
+      ],
+      "ar": {
+        "title": "مهمة تقترب من موعدها",
+        "body": "المهمة {{task.id}} تقترب من موعد إنجازها."
+      },
+      "en": {
+        "title": "Task at risk",
+        "body": "Task {{task.id}} is close to its due time."
+      }
+    },
+    {
+      "type": "SlaBreached",
+      "sms": true,
+      "placeholders": [
+        "task.id"
+      ],
+      "ar": {
+        "title": "تجاوزت مهمة موعدها",
+        "body": "تجاوزت المهمة {{task.id}} موعد إنجازها."
+      },
+      "en": {
+        "title": "Task overdue",
+        "body": "Task {{task.id}} has passed its due time."
+      }
+    },
+    {
+      "type": "Escalated",
+      "sms": true,
+      "placeholders": [
+        "task.id"
+      ],
+      "ar": {
+        "title": "تصعيد مهمة متأخرة",
+        "body": "تجاوزت المهمة {{task.id}} موعدها ولم تُغلق بعد، وصُعّدت إليك."
+      },
+      "en": {
+        "title": "Overdue task escalated to you",
+        "body": "Task {{task.id}} is past its due time and still open; it has been escalated to you."
+      }
+    },
+    {
+      "type": "Mentioned",
+      "sms": false,
+      "placeholders": [
+        "task.id"
+      ],
+      "ar": {
+        "title": "تمت الإشارة إليك",
+        "body": "أشار إليك أحد الزملاء في محادثة المهمة {{task.id}}."
+      },
+      "en": {
+        "title": "You were mentioned",
+        "body": "Someone mentioned you in the chat of task {{task.id}}."
+      }
+    }
+  ]
+}

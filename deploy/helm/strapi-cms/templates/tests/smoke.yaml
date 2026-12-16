@@ -1,0 +1,29 @@
+# `helm test` (run by the pipeline after each deploy): the release answers /_health (204) through its Service.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "strapi-cms.fullname" . }}-smoke
+  labels:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: smoke-test
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 100
+    seccompProfile: { type: RuntimeDefault }
+  containers:
+    - name: smoke
+      image: {{ .Values.test.image }}
+      args: ["-fsS", "--retry", "5", "--retry-delay", "5", "--retry-all-errors", "http://{{ include "strapi-cms.fullname" . }}:{{ .Values.service.port }}/_health"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: [ALL] }
+      resources:
+        requests: { cpu: 10m, memory: 16Mi }
+        limits: { cpu: 100m, memory: 64Mi }

@@ -1,0 +1,169 @@
+# tms-cms CI/CD (Azure DevOps, SDD §11.1, .claude/rules/deploy.md). install -> typecheck/test -> build ->
+# SCA + SAST + Helm misconfig scan -> image build -> image scan (High/Critical block) -> push to Harbor by commit SHA
+# -> promote the SAME digest DEV -> UAT -> PROD (CAB approval on the tms-prod Environment). Never rebuilt per environment.
+#
+# Monorepo: this file lives in tms-cms/; every path below is relative to the repo root.
+# Before the first run (marked CHANGE), the platform team creates in Azure DevOps: the pipeline pointing at this file,
+# the Harbor project + Docker Registry service connection (robot account), Kubernetes service connections, and the
+# Environments tms-dev / tms-uat / tms-prod with approvals (UAT: content owner sign-off; PROD: CAB). No credentials here.
+
+parameters:
+  - name: environments
+    type: object
+    default:
+      - { name: dev,  dependsOn: Image,      kubeConnection: oke-nonprod }   # CHANGE connection names
+      - { name: uat,  dependsOn: Deploy_dev, kubeConnection: oke-nonprod }
+      - { name: prod, dependsOn: Deploy_uat, kubeConnection: oke-prod }
+
+trigger:
+  branches: { include: [master] }
+  paths: { include: [tms-cms] }   # folder prefix: matches every nested path
+pr:
+  branches: { include: [master] }
+  paths: { include: [tms-cms] }
+
+variables:
+  appDir: tms-cms
+  chartDir: tms-cms/deploy/helm/strapi-cms
+  nodeVersion: 22.x
+  harborRegistry: harbor.sera.gov.sa
+  harborProject: tms                                # CHANGE: Harbor project
+  imageName: tms-cms
+  harborServiceConnection: harbor-sera              # CHANGE: Docker Registry service connection (Harbor robot account)
+  imageRef: $(harborRegistry)/$(harborProject)/$(imageName)
+  imageTag: $(Build.SourceVersion)                  # immutable: one tag per commit; deploys use the digest
+  trivyImage: aquasec/trivy:0.58.1                  # CHANGE: Harbor-mirrored copy pinned by digest (...@sha256:...)
+  semgrepImage: semgrep/semgrep:1.99.0              # CHANGE: Harbor-mirrored copy pinned by digest (...@sha256:...)
+  helmVersion: 3.16.3
+  STRAPI_TELEMETRY_DISABLED: true
+
+stages:
+  - stage: CI
+    jobs:
+      - job: build_test_scan
+        pool: { vmImage: ubuntu-latest }            # CHANGE if you use self-hosted agents
+        steps:
+          - task: NodeTool@0
+            inputs: { versionSpec: $(nodeVersion) }
+          - script: npm ci --no-audit --no-fund
+            workingDirectory: $(appDir)
+            displayName: Install (lockfile must be in sync)
+          - script: npx tsc --noEmit -p .
+            workingDirectory: $(appDir)
+            displayName: Lint/typecheck (no ESLint config in this repo; tsc is the gate)
+          - script: npm test
+            workingDirectory: $(appDir)
+            displayName: Unit tests (node --test)
+          - script: npm run build
+            workingDirectory: $(appDir)
+            displayName: Build (server + admin panel)
+          - script: npm audit --omit=dev --json | node scripts/audit-gate.mjs
+            workingDirectory: $(appDir)
+            displayName: SCA — npm audit (production deps, High+ blocks except reviewed exceptions in scripts/audit-gate.mjs)
+          - script: >
+              docker run --rm -v "$(Build.SourcesDirectory)/$(appDir):/src" -w /src $(semgrepImage)
+              semgrep scan --config p/typescript --config p/nodejs --config p/secrets
+              --metrics=off --error --exclude node_modules --exclude dist --exclude .strapi
+            displayName: SAST — Semgrep (findings block)
+          - script: >
+              docker run --rm -v "$(Build.SourcesDirectory)/$(appDir):/src" $(trivyImage)
+              fs --scanners vuln,secret --severity HIGH,CRITICAL --exit-code 1 /src
+            displayName: SCA + secrets — Trivy filesystem (High/Critical block)
+          - task: HelmInstaller@1
+            inputs: { helmVersionToInstall: $(helmVersion) }
+          - script: |
+              set -e
+              D=sha256:0000000000000000000000000000000000000000000000000000000000000000
+              out=$(Agent.TempDirectory)/rendered
+              for env in dev uat prod; do
+                helm lint $(chartDir) -f $(chartDir)/values-$env.yaml --set image.digest=$D
+                # Render with the admin route and Gravitee rule on (empty until the platform team fills them), so
+                # every template is linted and scanned.
+                helm template strapi-cms $(chartDir) -f $(chartDir)/values-$env.yaml --set image.digest=$D \
+                  --set adminIngress.className=ci-class \
+                  --set adminIngress.certificateOcid=ocid1.certificate.oc1..ci \
+                  --set 'networkPolicy.ingressFromCidrs={10.0.0.0/24}' \
+                  --set 'networkPolicy.gravitee.gatewayPodLabels.app=gateway' \
+                  --output-dir $out/$env
+                grep -rq 'kind: Ingress' $out/$env
+                # Review M3: no TLS Secret named anywhere (TLS ends on the OCI load balancer).
+                ! grep -rqE 'tls:|secretName|wildcard' $out/$env
+                # Review M2: a CIDR wider than /24 must fail the render.
+                ! helm template strapi-cms $(chartDir) -f $(chartDir)/values-$env.yaml --set image.digest=$D \
+                  --set 'networkPolicy.ingressFromCidrs={10.0.0.0/16}' >/dev/null 2>&1
+              done
+              # Scan the rendered manifests: the raw chart cannot render without image.digest (QA Q6).
+              docker run --rm -v "$out:/rendered" $(trivyImage) config --severity HIGH,CRITICAL --exit-code 1 /rendered
+            displayName: Helm lint/render + Trivy misconfiguration scan
+
+  - stage: Image
+    dependsOn: CI
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/master'))
+    jobs:
+      - job: image
+        pool: { vmImage: ubuntu-latest }
+        steps:
+          - task: Docker@2
+            displayName: Build image
+            inputs:
+              command: build
+              containerRegistry: $(harborServiceConnection)
+              repository: $(harborProject)/$(imageName)
+              Dockerfile: $(appDir)/Dockerfile
+              buildContext: $(appDir)
+              tags: $(imageTag)
+          - script: >
+              docker run --rm -v /var/run/docker.sock:/var/run/docker.sock $(trivyImage)
+              image --severity HIGH,CRITICAL --exit-code 1 $(imageRef):$(imageTag)
+            displayName: Image scan — Trivy (High/Critical block, before push)
+          - task: Docker@2
+            displayName: Push to Harbor
+            inputs:
+              command: push
+              containerRegistry: $(harborServiceConnection)
+              repository: $(harborProject)/$(imageName)
+              tags: $(imageTag)
+          - script: |
+              set -e
+              ref=$(docker inspect --format='{{index .RepoDigests 0}}' $(imageRef):$(imageTag))
+              digest=${ref#*@}
+              case "$digest" in sha256:*) ;; *) echo "No digest for pushed image" >&2; exit 1 ;; esac
+              echo "$digest" | tee $(Build.ArtifactStagingDirectory)/image-digest.txt
+            displayName: Record the pushed image digest
+          - publish: $(Build.ArtifactStagingDirectory)/image-digest.txt
+            artifact: image-digest
+
+  - ${{ each env in parameters.environments }}:
+    - stage: Deploy_${{ env.name }}
+      dependsOn: ${{ env.dependsOn }}
+      condition: succeeded()
+      jobs:
+        - deployment: helm
+          environment: tms-${{ env.name }}           # approvals/checks live on the Environment
+          pool: { vmImage: ubuntu-latest }
+          strategy:
+            runOnce:
+              deploy:
+                steps:
+                  - checkout: self
+                  - download: current
+                    artifact: image-digest
+                  - script: echo "##vso[task.setvariable variable=imageDigest]$(cat $(Pipeline.Workspace)/image-digest/image-digest.txt)"
+                    displayName: Read the promoted digest
+                  - task: HelmInstaller@1
+                    inputs: { helmVersionToInstall: $(helmVersion) }
+                  - task: Kubernetes@1
+                    displayName: Log in to ${{ env.kubeConnection }}
+                    inputs:
+                      connectionType: Kubernetes Service Connection
+                      kubernetesServiceEndpoint: ${{ env.kubeConnection }}
+                      command: login
+                  - script: |
+                      set -e
+                      helm upgrade --install strapi-cms $(chartDir) \
+                        --namespace tms-${{ env.name }} \
+                        -f $(chartDir)/values-${{ env.name }}.yaml \
+                        --set image.digest=$(imageDigest) \
+                        --atomic --wait --timeout 10m
+                      helm test strapi-cms --namespace tms-${{ env.name }} --logs --timeout 3m
+                    displayName: helm upgrade + helm test (tms-${{ env.name }})
